@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <title>Smiley Runner 2D</title>
+  <style>
+    body {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      height: 100vh;
+      background: #87ceeb;
+      font-family: system-ui, sans-serif;
+    }
+    #game-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      margin-top: 20px;
+    }
+    canvas {
+      border: 3px solid #333;
+      border-radius: 8px;
+      background: #cfe9ff;
+      display: block;
+    }
+    #start-menu {
+      position: absolute;
+      width: 800px;
+      height: 400px;
+      border-radius: 8px;
+      overflow: hidden;
+      z-index: 1000;
+    }
+    #menuCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .menu-content {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+    }
+    .menu-content h1 {
+      font-size: 2em;
+      color: white;
+      text-shadow: 2px 2px 4px rgba(0,0,0,0.6);
+    }
+    .menu-content button {
+      font-size: 1.2em;
+      padding: 10px 20px;
+      border: none;
+      border-radius: 6px;
+      background: #4facfe;
+      color: white;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+    .menu-content button:hover {
+      transform: scale(1.05);
+      background: #00f2fe;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="gameCanvas" width="800" height="400"></canvas>
+    <div id="start-menu">
+      <canvas id="menuCanvas"></canvas>
+      <div class="menu-content">
+        <h1>😃 Smiley Runner</h1>
+        <button id="startBtn">Грати</button>
+        <div style="color: rgba(255,255,255,0.9); font-size: 14px;">
+          W — стрибок • A / D — рух • Пробіл — старт
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+
+    let gameRunning = false;
+    let score = 0;
+    let highScore = localStorage.getItem("highScore") || 0;
+
+    const player = { x: 50, y: h - 60, radius: 20, vy: 0, onGround: true };
+    const gravity = 0.6;
+    const jumpPower = -12;
+    const moveSpeed = 5;
+    const keys = {};
+
+    let obstacles = [];
+    let clouds = [];
+
+    // 🎵 Звуки
+    const jumpSound = new Audio("https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg");
+    const hitSound = new Audio("https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg");
+    const scoreSound = new Audio("https://actions.google.com/sounds/v1/cartoon/pop.ogg");
+
+    function resetGame() {
+      score = 0;
+      player.x = 50;
+      player.y = h - 60;
+      player.vy = 0;
+      player.onGround = true;
+      obstacles = [];
+      clouds = [];
+      for (let i = 0; i < 5; i++) {
+        clouds.push({
+          x: Math.random() * w,
+          y: Math.random() * 100 + 20,
+          speed: Math.random() * 0.5 + 0.2,
+          size: Math.random() * 30 + 20
+        });
+      }
+    }
+
+    function drawSmiley(ctx, x, y, r, vy) {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = "yellow";
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(x - 7, y - 5, 3, 0, Math.PI * 2);
+      ctx.arc(x + 7, y - 5, 3, 0, Math.PI * 2);
+      ctx.fillStyle = "black";
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(x, y + 3, 8, 0, Math.PI);
+      ctx.strokeStyle = "black";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    function gameOver() {
+      hitSound.play();
+      gameRunning = false;
+      if (score > highScore) {
+        highScore = score;
+        localStorage.setItem("highScore", highScore);
+      }
+    }
+
+    function update() {
+      if (!gameRunning) return;
+      player.vy += gravity;
+      player.y += player.vy;
+      if (player.y + player.radius > h - 20) {
+        player.y = h - 20 - player.radius;
+        player.vy = 0;
+        player.onGround = true;
+      }
+      if (keys["KeyA"]) player.x -= moveSpeed;
+      if (keys["KeyD"]) player.x += moveSpeed;
+      player.x = Math.max(player.radius, Math.min(w - player.radius, player.x));
+
+      if (Math.random() < 0.02) {
+        obstacles.push({ x: w, y: h - 40, width: 20 + Math.random() * 30, height: 40 });
+      }
+
+      for (let o of obstacles) {
+        o.x -= 6;
+      }
+      obstacles = obstacles.filter(o => o.x + o.width > 0);
+
+      for (let c of clouds) {
+        c.x -= c.speed;
+        if (c.x + c.size < 0) {
+          c.x = w + c.size;
+          c.y = Math.random() * 100 + 20;
+        }
+      }
+
+      for (let o of obstacles) {
+        if (player.x + player.radius > o.x && player.x - player.radius < o.x + o.width &&
+            player.y + player.radius > o.y && player.y - player.radius < o.y + o.height) {
+          gameOver();
+        }
+      }
+
+      score++;
+      if (score % 100 === 0) scoreSound.play();
+    }
+
+    function draw() {
+      ctx.fillStyle = "#cfe9ff";
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.fillStyle = "yellow";
+      ctx.beginPath();
+      ctx.arc(60, 60, 30, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "white";
+      for (let c of clouds) {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, c.size * 0.6, 0, Math.PI * 2);
+        ctx.arc(c.x + c.size * 0.6, c.y + 10, c.size * 0.6, 0, Math.PI * 2);
+        ctx.arc(c.x - c.size * 0.6, c.y + 10, c.size * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = "green";
+      ctx.fillRect(0, h - 20, w, 20);
+
+      ctx.fillStyle = "brown";
+      for (let o of obstacles) {
+        ctx.fillRect(o.x, o.y, o.width, o.height);
+      }
+
+      drawSmiley(ctx, player.x, player.y, player.radius, player.vy);
+
+      // 🟢 Українські написи
+      ctx.fillStyle = "rgba(0,0,0,0.75)";
+      ctx.font = "18px system-ui,Arial";
+      ctx.fillText(`Рахунок: ${score}`, 16, 28);
+      ctx.fillText(`Рекорд: ${highScore}`, 16, 54);
+
+      if (!gameRunning) {
+        ctx.fillStyle = "rgba(0,0,0,0.5)";
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "white";
+        ctx.font = "28px system-ui,Arial";
+        ctx.fillText("Натисніть ПРОБІЛ для старту", w / 2 - 180, h / 2);
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+    loop();
+
+    // 🎮 Управління
+    document.addEventListener("keydown", e => {
+      if (e.code === "Space") {
+        if (!gameRunning) {
+          resetGame();
+          gameRunning = true;
+        }
+      }
+      if (e.code === "KeyW" && player.onGround && gameRunning) {
+        player.vy = jumpPower;
+        player.onGround = false;
+        jumpSound.play();
+      }
+      keys[e.code] = true;
+    });
+
+    document.addEventListener("keyup", e => { keys[e.code] = false; });
+
+    // 🟦 Стартове меню з анімацією хмар
+    const startMenu = document.getElementById("start-menu");
+    const startBtn = document.getElementById("startBtn");
+    const menuCanvas = document.getElementById("menuCanvas");
+    const mctx = menuCanvas.getContext("2d");
+
+    function resizeMenuCanvas() {
+      menuCanvas.width = startMenu.clientWidth;
+      menuCanvas.height = startMenu.clientHeight;
+    }
+    resizeMenuCanvas();
+    window.addEventListener("resize", resizeMenuCanvas);
+
+    const menuClouds = [];
+    function initMenuClouds() {
+      menuClouds.length = 0;
+      for (let i = 0; i < 5; i++) {
+        menuClouds.push({
+          x: Math.random() * menuCanvas.width,
+          y: 20 + Math.random() * (menuCanvas.height * 0.5),
+          scale: 0.6 + Math.random(),
+          speed: 0.2 + Math.random() * 0.5
+        });
+      }
+    }
+    initMenuClouds();
+
+    function drawMenuCloud(c) {
+      mctx.save();
+      mctx.translate(c.x, c.y);
+      mctx.beginPath();
+      mctx.fillStyle = "rgba(255,255,255,0.95)";
+      mctx.arc(0, 0, 28 * c.scale, 0, Math.PI * 2);
+      mctx.arc(34 * c.scale, 6 * c.scale, 22 * c.scale, 0, Math.PI * 2);
+      mctx.arc(-30 * c.scale, 6 * c.scale, 20 * c.scale, 0, Math.PI * 2);
+      mctx.fill();
+      mctx.restore();
+    }
+
+    function menuLoop() {
+      mctx.fillStyle = "#4facfe";
+      mctx.fillRect(0, 0, menuCanvas.width, menuCanvas.height);
+
+      for (const c of menuClouds) {
+        c.x -= c.speed;
+        if (c.x < -160 * c.scale) c.x = menuCanvas.width + 60;
+        drawMenuCloud(c);
+      }
+      requestAnimationFrame(menuLoop);
+    }
+    menuLoop();
+
+    startBtn.addEventListener("click", () => {
+      startMenu.style.display = "none";
+      resetGame();
+      gameRunning = true;
+    });
+
+    document.addEventListener("keydown", e => {
+      if (e.code === "Space" && startMenu.style.display !== "none") {
+        startMenu.style.display = "none";
+        resetGame();
+        gameRunning = true;
+      }
+    });
+  </script>
+</body>
+</html>
